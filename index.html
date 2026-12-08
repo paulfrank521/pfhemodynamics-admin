@@ -18,7 +18,7 @@ input{padding:8px;border:1px solid var(--line);border-radius:6px;background:var(
 #login{max-width:320px;margin:80px auto;display:flex;flex-direction:column;gap:10px;padding:0 16px}
 #err{color:#c0392b;min-height:18px;font-size:13px}
 #app{display:none;max-width:980px;margin:0 auto;padding:12px}
-#bar,#cbar{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+#bar,#cbar,#dbar{display:flex;align-items:center;gap:12px;margin-bottom:10px}
 #bar .mut,#cbar .mut{white-space:nowrap}
 .box{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 table{width:100%;border-collapse:collapse}
@@ -64,10 +64,14 @@ select{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);
 </form>
 
 <div id="app">
-  <div class="tabs" id="tabs"><button data-t="users" class="on">Users</button><button data-t="calc">Calculators</button></div>
+  <div class="tabs" id="tabs"><button data-t="users" class="on">Users</button><button data-t="dev">Devices</button><button data-t="calc">Calculators</button></div>
   <div id="pu">
   <div id="bar"><input id="q" type="search" placeholder="Search name, email, institution…"><span id="cnt" class="mut"></span></div>
   <div class="box"><table><thead><tr><th>User (most recent first)</th><th>Runs</th><th>Last run</th></tr></thead><tbody id="ul"></tbody></table></div>
+  </div>
+  <div id="pd" style="display:none">
+    <div id="dbar"><select id="dd"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="3650">All time</option></select><span class="mut">Simulator use by device</span></div>
+    <div id="db"></div>
   </div>
   <div id="pc" style="display:none">
     <div id="cbar"><select id="cd"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="3650">All time</option></select><span class="mut">Free calculators at pfhemodynamics.com/calculators</span></div>
@@ -149,8 +153,21 @@ $('tabs').onclick = e => {
   document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
   $('pu').style.display = b.dataset.t === 'users' ? '' : 'none';
   $('pc').style.display = b.dataset.t === 'calc' ? '' : 'none';
+  $('pd').style.display = b.dataset.t === 'dev' ? '' : 'none';
   if (b.dataset.t === 'calc') calcLoad();
+  if (b.dataset.t === 'dev') devLoad();
 };
+$('dd').onchange = devLoad;
+async function devLoad() {
+  $('db').innerHTML = '<div class="pad mut">Loading…</div>';
+  const {data:s, error} = await sb.rpc('device_stats', {p_days: +$('dd').value});
+  if (error) { $('db').innerHTML = `<div class="box"><div class="pad">${esc(error.message)}</div></div>`; return; }
+  const none = {users:0, opens:0, cases:0}, m = s.devices.mobile || none, p = s.devices.pc || none;
+  const row = (l,k) => `<tr><td>${l}</td>` + [m,p].map(d => `<td class="num">${d[k]}${k === 'users' ? '' : ` <span class="mut">${pct(d[k], m[k]+p[k])}</span>`}</td>`).join('') + '</tr>';
+  $('db').innerHTML =
+    `<div class="box"><table><thead><tr><th></th><th class="num">Mobile</th><th class="num">PC</th></tr></thead><tbody>${row('Users','users')}${row('Times opened','opens')}${row('Cases','cases')}</tbody></table></div>` +
+    `<p class="mut">${s.users} user${s.users === 1 ? '' : 's'} in total; ${s.both} used both (counted in each column). Mobile includes tablets. Your admin account is excluded. Counting began Dec 7, 2026.</p>`;
+}
 $('cd').onchange = calcLoad;
 async function calcLoad() {
   const days = +$('cd').value;
