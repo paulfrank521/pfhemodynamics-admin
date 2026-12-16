@@ -66,10 +66,14 @@ select{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);
 </form>
 
 <div id="app">
-  <div class="tabs" id="tabs"><button data-t="users" class="on">Users</button><button data-t="dev">Devices</button><button data-t="calc">Calculators</button></div>
+  <div class="tabs" id="tabs"><button data-t="users" class="on">Users</button><button data-t="fun">Funnel</button><button data-t="dev">Devices</button><button data-t="calc">Calculators</button></div>
   <div id="pu">
   <div id="bar"><input id="q" type="search" placeholder="Search name, email, institution…"><span id="cnt" class="mut"></span></div>
   <div class="box"><table><thead><tr><th>User (most recent first)</th><th>Runs</th><th class="num">Action</th><th>Last run</th></tr></thead><tbody id="ul"></tbody></table></div>
+  </div>
+  <div id="pf" style="display:none">
+    <div id="fbar" class="dbar" style="display:flex;align-items:center;gap:12px;margin-bottom:10px"><select id="fd"><option value="7">Signed up last 7 days</option><option value="30" selected>Signed up last 30 days</option><option value="90">Signed up last 90 days</option><option value="3650">All signups</option></select><span class="mut">Where new users drop off</span></div>
+    <div id="fb"></div>
   </div>
   <div id="pd" style="display:none">
     <div id="dbar"><select id="dd"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="3650">All time</option></select><span class="mut">Simulator use by device</span></div>
@@ -161,9 +165,28 @@ $('tabs').onclick = e => {
   $('pu').style.display = b.dataset.t === 'users' ? '' : 'none';
   $('pc').style.display = b.dataset.t === 'calc' ? '' : 'none';
   $('pd').style.display = b.dataset.t === 'dev' ? '' : 'none';
+  $('pf').style.display = b.dataset.t === 'fun' ? '' : 'none';
+  if (b.dataset.t === 'fun') funLoad();
   if (b.dataset.t === 'calc') calcLoad();
   if (b.dataset.t === 'dev') devLoad();
 };
+$('fd').onchange = funLoad;
+async function funLoad() {
+  $('fb').innerHTML = '<div class="pad mut">Loading…</div>';
+  const {data:s, error} = await sb.rpc('funnel_stats', {p_days: +$('fd').value});
+  if (error) { $('fb').innerHTML = `<div class="box"><div class="pad">${esc(error.message)}</div></div>`; return; }
+  const st = s.steps, top = st[0].n, f = s.first, never = s.never || [];
+  const bar = n => `<div style="background:var(--sel);border-radius:4px;height:10px;min-width:60px"><div style="background:var(--acc);height:10px;border-radius:4px;width:${top ? Math.round(100*n/top) : 0}%"></div></div>`;
+  $('fb').innerHTML =
+    `<div class="box"><table><thead><tr><th>Step</th><th class="num">Users</th><th class="num">% of signups</th><th class="num">% of previous</th><th style="width:30%"></th></tr></thead><tbody>` +
+    st.map((x,i) => `<tr><td>${esc(x.l)}</td><td class="num">${x.n}</td><td class="num">${pct(x.n, top)}</td><td class="num">${i ? pct(x.n, st[i-1].n) : '—'}</td><td>${bar(x.n)}</td></tr>`).join('') + `</tbody></table></div>` +
+    `<div class="sec">First case (users who started one)</div><div class="stats">` +
+    [[f.n,'Users'],[pct(f.acted,f.n),'Took a scored action'],[pct(f.ended,f.n),'Finished it'],[pct(f.goal,f.n),'Met the goal'],[f.med_secs != null ? mmss(f.med_secs) : '—','Median length (finished)'],[pct(f.mobile_acted,f.mobile) + ' / ' + pct(f.pc_acted,f.pc),'Acted: mobile / PC']].map(([n,l]) => `<div class="stat"><b>${esc(n)}</b><span class="mut">${esc(l)}</span></div>`).join('') + `</div>` +
+    `<div class="sec">Signed up but never started a case (${never.length}) <button id="cpnv" style="margin-left:8px">Copy emails</button></div><div class="box"><table><thead><tr><th>User</th><th>Signed in?</th><th class="nw">Signed up</th></tr></thead><tbody>` +
+    (never.map(u => `<tr><td><b>${esc(u.name || '(no name)')}</b><div class="mut">${esc(u.email)}${u.inst ? ' · ' + esc(u.inst) : ''}</div></td><td>${u.signed_in ? 'Yes' : '<span class="mut">No (unconfirmed?)</span>'}</td><td class="nw mut">${fmt(u.at)}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">Everyone started a case.</td></tr>') + `</tbody></table></div>` +
+    `<p class="mut">Built from sign-ups, case runs and device usage. Your admin account is excluded. “Came back” = cases on 2 or more different days.</p>`;
+  $('cpnv').onclick = async () => { try { await navigator.clipboard.writeText(never.map(u => u.email).join('\n')); $('cpnv').textContent = 'Copied'; setTimeout(() => $('cpnv').textContent = 'Copy emails', 1500); } catch (_) {} };
+}
 $('dd').onchange = devLoad;
 async function devLoad() {
   $('db').innerHTML = '<div class="pad mut">Loading…</div>';
