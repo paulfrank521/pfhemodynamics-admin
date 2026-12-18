@@ -243,7 +243,7 @@ async function geocode(name) {
   const k = name.toLowerCase();
   if (k in gc) return gc[k];
   try {
-    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(name));
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=en&q=' + encodeURIComponent(name));
     const j = await r.json();
     gc[k] = j[0] ? [+j[0].lat, +j[0].lon] : null;
     saveGc();
@@ -252,7 +252,7 @@ async function geocode(name) {
 }
 async function mapLoad() {
   if (mBusy) return; mBusy = true;
-  if (!mp) { mp = L.map('map').setView([30, -40], 2); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap'}).addTo(mp); mLayer = L.layerGroup().addTo(mp); }
+  if (!mp) { mp = L.map('map').setView([30, -40], 2); L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', {subdomains: 'abcd', maxZoom: 18, attribution: '© OpenStreetMap, © CARTO'}).addTo(mp); mLayer = L.layerGroup().addTo(mp); }
   setTimeout(() => mp.invalidateSize(), 50);
   const groups = {};
   users.forEach(u => { const n = (u.institution || '').trim(); if (n) (groups[n.toLowerCase()] = groups[n.toLowerCase()] || {name: n, us: []}).us.push(u); });
