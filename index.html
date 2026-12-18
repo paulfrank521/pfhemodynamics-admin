@@ -53,7 +53,10 @@ select{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);
 @media(max-width:600px){#pu th:nth-child(4),#pu td.lr{display:none}}
 .al{list-style:none;margin:6px 0;padding:0;font-size:13px}.al li{padding:1px 0}.al .ya{color:var(--ok)}.al .na{color:var(--mut)}.al .wa{color:#d97757}
 .tag.act{color:var(--acc);border-color:var(--acc)}
+#map{height:480px;border-radius:8px;border:1px solid var(--line)}
+@media(prefers-color-scheme:dark){#map .leaflet-tile{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}}
 </style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 </head>
 <body>
 <header><h1>Hemodynamics Sim — Admin</h1><span id="who" class="mut"></span><button id="out" style="display:none">Log out</button></header>
@@ -66,7 +69,7 @@ select{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);
 </form>
 
 <div id="app">
-  <div class="tabs" id="tabs"><button data-t="users" class="on">Users</button><button data-t="fun">Funnel</button><button data-t="dev">Devices</button><button data-t="calc">Calculators</button></div>
+  <div class="tabs" id="tabs"><button data-t="users" class="on">Users</button><button data-t="fun">Funnel</button><button data-t="map">Map</button><button data-t="dev">Devices</button><button data-t="calc">Calculators</button></div>
   <div id="pu">
   <div id="bar"><input id="q" type="search" placeholder="Search name, email, institution…"><span id="cnt" class="mut"></span></div>
   <div class="box"><table><thead><tr><th>User (most recent first)</th><th>Runs</th><th class="num">Action</th><th>Last run</th></tr></thead><tbody id="ul"></tbody></table></div>
@@ -74,6 +77,11 @@ select{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);
   <div id="pf" style="display:none">
     <div id="fbar" class="dbar" style="display:flex;align-items:center;gap:12px;margin-bottom:10px"><select id="fd"><option value="7">Signed up last 7 days</option><option value="30" selected>Signed up last 30 days</option><option value="90">Signed up last 90 days</option><option value="3650">All signups</option></select><span class="mut">Where new users drop off</span></div>
     <div id="fb"></div>
+  </div>
+  <div id="pm" style="display:none">
+    <div class="mut" id="mst" style="margin-bottom:10px"></div>
+    <div id="map"></div>
+    <div id="mun"></div>
   </div>
   <div id="pd" style="display:none">
     <div id="dbar"><select id="dd"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="3650">All time</option></select><span class="mut">Simulator use by device</span></div>
@@ -85,6 +93,7 @@ select{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);
   </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const sb = supabase.createClient('https://sdvxlrqszkbnkhwunqxu.supabase.co','sb_publishable_3C5mEBZhaQUIoxirgioqEg_phDH4_3R');
@@ -166,6 +175,8 @@ $('tabs').onclick = e => {
   $('pc').style.display = b.dataset.t === 'calc' ? '' : 'none';
   $('pd').style.display = b.dataset.t === 'dev' ? '' : 'none';
   $('pf').style.display = b.dataset.t === 'fun' ? '' : 'none';
+  $('pm').style.display = b.dataset.t === 'map' ? '' : 'none';
+  if (b.dataset.t === 'map') mapLoad();
   if (b.dataset.t === 'fun') funLoad();
   if (b.dataset.t === 'calc') calcLoad();
   if (b.dataset.t === 'dev') devLoad();
@@ -222,6 +233,47 @@ async function calcLoad() {
     (leads.map(l => `<tr><td>${esc(l.email)}</td><td>${esc(CN[l.source] || l.source || '—')}</td><td class="nw mut">${fmt(l.created_at)}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">No signups yet.</td></tr>') +
     `</tbody></table></div>`;
   $('cpem').onclick = async () => { try { await navigator.clipboard.writeText(leads.map(l => l.email).join('\n')); $('cpem').textContent = 'Copied'; setTimeout(() => $('cpem').textContent = 'Copy emails', 1500); } catch (_) {} };
+}
+
+let mp = null, mLayer = null, mBusy = false;
+const gcKey = 'adm_geo_v1';
+const gc = (() => { try { return JSON.parse(localStorage.getItem(gcKey) || '{}'); } catch (_) { return {}; } })();
+const saveGc = () => { try { localStorage.setItem(gcKey, JSON.stringify(gc)); } catch (_) {} };
+async function geocode(name) {
+  const k = name.toLowerCase();
+  if (k in gc) return gc[k];
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(name));
+    const j = await r.json();
+    gc[k] = j[0] ? [+j[0].lat, +j[0].lon] : null;
+    saveGc();
+  } catch (_) { return undefined; }
+  return gc[k];
+}
+async function mapLoad() {
+  if (mBusy) return; mBusy = true;
+  if (!mp) { mp = L.map('map').setView([30, -40], 2); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '© OpenStreetMap'}).addTo(mp); mLayer = L.layerGroup().addTo(mp); }
+  setTimeout(() => mp.invalidateSize(), 50);
+  const groups = {};
+  users.forEach(u => { const n = (u.institution || '').trim(); if (n) (groups[n.toLowerCase()] = groups[n.toLowerCase()] || {name: n, us: []}).us.push(u); });
+  const list = Object.values(groups), noInst = users.filter(u => !(u.institution || '').trim()).length;
+  const unplaced = []; let placed = 0, done = 0;
+  mLayer.clearLayers();
+  const bounds = [];
+  for (const g of list) {
+    const k = g.name.toLowerCase(), cached = k in gc;
+    $('mst').textContent = 'Locating institutions… ' + (++done) + '/' + list.length;
+    const ll = await geocode(g.name);
+    if (!cached) await new Promise(r => setTimeout(r, 1100));
+    if (!ll) { unplaced.push(g); continue; }
+    placed += g.us.length; bounds.push(ll);
+    L.circleMarker(ll, {radius: 6 + 3 * Math.sqrt(g.us.length), color: '#1f6feb', fillColor: '#1f6feb', fillOpacity: .55, weight: 2})
+      .bindPopup('<b>' + esc(g.name) + '</b><br>' + g.us.length + ' user' + (g.us.length === 1 ? '' : 's') + '<br>' + g.us.map(u => esc(u.full_name || u.email)).join('<br>')).addTo(mLayer);
+    if (bounds.length) mp.fitBounds(bounds, {padding: [30, 30], maxZoom: 6});
+  }
+  $('mst').textContent = placed + ' of ' + users.length + ' users placed by institution (approximate; geocoded from the institution name).' + (noInst ? ' ' + noInst + ' have no institution.' : '');
+  $('mun').innerHTML = unplaced.length ? '<div class="sec">Could not locate</div><div class="box"><table><tbody>' + unplaced.map(g => '<tr><td>' + esc(g.name) + '</td><td class="num">' + g.us.length + '</td></tr>').join('') + '</tbody></table></div>' : '';
+  mBusy = false;
 }
 
 init();
