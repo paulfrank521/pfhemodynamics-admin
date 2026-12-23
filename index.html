@@ -69,7 +69,7 @@ select{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);
 </form>
 
 <div id="app">
-  <div class="tabs" id="tabs"><button data-t="users" class="on">Users</button><button data-t="fun">Funnel</button><button data-t="map">Map</button><button data-t="dev">Devices</button><button data-t="calc">Calculators</button></div>
+  <div class="tabs" id="tabs"><button data-t="users" class="on">Users</button><button data-t="fun">Funnel</button><button data-t="map">Map</button><button data-t="dev">Devices</button><button data-t="calc">Calculators &amp; 3D TEE</button></div>
   <div id="pu">
   <div id="bar"><input id="q" type="search" placeholder="Search name, email, institution…"><span id="cnt" class="mut"></span></div>
   <div class="box"><table><thead><tr><th>User (most recent first)</th><th>Runs</th><th class="num">Action</th><th>Last run</th></tr></thead><tbody id="ul"></tbody></table></div>
@@ -88,7 +88,7 @@ select{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);
     <div id="db"></div>
   </div>
   <div id="pc" style="display:none">
-    <div id="cbar"><select id="cd"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="3650">All time</option></select><span class="mut">Free calculators at pfhemodynamics.com/calculators</span></div>
+    <div id="cbar"><select id="cd"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="3650">All time</option></select><span class="mut">Free calculators (/calculators) and 3D TEE (/tee) at pfhemodynamics.com</span></div>
     <div id="cb"></div>
   </div>
 </div>
@@ -166,7 +166,7 @@ async function load(u) {
   }).join('') : '<div class="pad mut">No case runs yet.</div>');
 }
 
-const CN = {svr:'SVR',pvr:'PVR','fick-cardiac-output':'Fick cardiac output','qp-qs':'Qp:Qs shunt','aortic-valve-area':'Aortic valve area','mitral-valve-area':'Mitral valve area','oxygen-delivery':'Oxygen delivery','bsa-ci':'BSA / CI / SV',hub:'Calculators hub'};
+const CN = {svr:'SVR',pvr:'PVR','fick-cardiac-output':'Fick cardiac output','qp-qs':'Qp:Qs shunt','aortic-valve-area':'Aortic valve area','mitral-valve-area':'Mitral valve area','oxygen-delivery':'Oxygen delivery','bsa-ci':'BSA / CI / SV',hub:'Calculators hub',tee:'3D TEE'};
 const pct = (a,b) => b ? Math.round(100*a/b) + '%' : '—';
 $('tabs').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -217,16 +217,17 @@ async function calcLoad() {
     sb.rpc('calc_stats', {p_days: days}),
     sb.from('calc_leads').select('email,source,created_at').order('created_at', {ascending:false}).limit(500)]);
   if (st.error) { $('cb').innerHTML = `<div class="box"><div class="pad">${esc(st.error.message)}</div></div>`; return; }
-  const s = st.data, pages = s.pages || [], refs = s.refs || [], leads = ld.data || [];
+  const s = st.data, all = s.pages || [], pages = all.filter(p => p.page !== 'tee'), tee = all.find(p => p.page === 'tee') || {views:0, uses:0, ctas:0}, refs = s.refs || [], leads = ld.data || [];
   const sum = k => pages.reduce((a,p) => a + (p[k] || 0), 0);
   const v = sum('views'), us = sum('uses'), c = sum('ctas');
   const card = (n, l) => `<div class="stat"><b>${esc(n)}</b><span class="mut">${esc(l)}</span></div>`;
   $('cb').innerHTML =
-    `<div class="stats">${card(v,'Page views')}${card(us,'Calculators used')}${card(c,'Simulator clicks')}${card(s.leads,'New email signups')}${card(s.leads_total,'Total signups')}</div>` +
+    `<div class="sec">3D TEE</div><div class="stats">${card(tee.views,'Page views')}${card(tee.uses,'Used')}${card(pct(tee.uses,tee.views),'Use rate')}${card(tee.ctas,'Simulator clicks')}${card(pct(tee.ctas,tee.uses),'Click rate')}</div><p class="mut">Used = changed the pathology, device or view, or moved the probe (once per visit). Counting began Dec 23, 2026.</p>` +
+    `<div class="sec">Calculators</div><div class="stats">${card(v,'Page views')}${card(us,'Calculators used')}${card(c,'Simulator clicks')}${card(s.leads,'New email signups')}${card(s.leads_total,'Total signups')}</div>` +
     `<div class="sec">By page</div><div class="box"><table><thead><tr><th>Page</th><th class="num">Views</th><th class="num">Used</th><th class="num">Use rate</th><th class="num">Simulator clicks</th><th class="num">Click rate</th></tr></thead><tbody>` +
     (pages.map(p => `<tr><td>${esc(CN[p.page] || p.page || '(none)')}</td><td class="num">${p.views}</td><td class="num">${p.uses}</td><td class="num">${pct(p.uses,p.views)}</td><td class="num">${p.ctas}</td><td class="num">${pct(p.ctas,p.uses)}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">No data yet.</td></tr>') +
     `</tbody></table></div>` +
-    `<div class="sec">Top referrers (page views)</div><div class="box"><table><tbody>` +
+    `<div class="sec">Top referrers (page views, calculators and 3D TEE)</div><div class="box"><table><tbody>` +
     (refs.map(r => `<tr><td>${esc(r.ref)}</td><td class="num">${r.n}</td></tr>`).join('') || '<tr><td class="mut">None yet (direct visits and same-site navigation are not counted).</td></tr>') +
     `</tbody></table></div>` +
     `<div class="sec">Email signups <button id="cpem" style="margin-left:8px">Copy emails</button></div><div class="box"><table><thead><tr><th>Email</th><th>From</th><th class="nw">Date</th></tr></thead><tbody>` +
