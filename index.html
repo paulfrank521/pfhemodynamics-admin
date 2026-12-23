@@ -217,12 +217,12 @@ async function calcLoad() {
     sb.rpc('calc_stats', {p_days: days}),
     sb.from('calc_leads').select('email,source,created_at').order('created_at', {ascending:false}).limit(500)]);
   if (st.error) { $('cb').innerHTML = `<div class="box"><div class="pad">${esc(st.error.message)}</div></div>`; return; }
-  const s = st.data, all = s.pages || [], pages = all.filter(p => p.page !== 'tee'), tee = all.find(p => p.page === 'tee') || {views:0, uses:0, ctas:0}, refs = s.refs || [], leads = ld.data || [];
+  const s = st.data, all = s.pages || [], pages = all.filter(p => !/^tee(-quiz)?$/.test(p.page)), tee = all.find(p => p.page === 'tee') || {views:0, uses:0, ctas:0}, quiz = all.find(p => p.page === 'tee-quiz') || {views:0, uses:0}, refs = s.refs || [], leads = ld.data || [];
   const sum = k => pages.reduce((a,p) => a + (p[k] || 0), 0);
   const v = sum('views'), us = sum('uses'), c = sum('ctas');
   const card = (n, l) => `<div class="stat"><b>${esc(n)}</b><span class="mut">${esc(l)}</span></div>`;
   $('cb').innerHTML =
-    `<div class="sec">3D TEE</div><div class="stats">${card(tee.views,'Page views')}${card(tee.uses,'Used')}${card(pct(tee.uses,tee.views),'Use rate')}${card(tee.ctas,'Simulator clicks')}${card(pct(tee.ctas,tee.uses),'Click rate')}</div><p class="mut">Used = changed the pathology, device or view, or moved the probe (once per visit). Counting began Dec 23, 2026.</p>` +
+    `<div class="sec">3D TEE</div><div class="stats">${card(tee.views,'Page views')}${card(tee.uses,'Used')}${card(pct(tee.uses,tee.views),'Use rate')}${card(tee.ctas,'Simulator clicks')}${card(pct(tee.ctas,tee.uses),'Click rate')}${card(quiz.views,'Quizzes started')}${card(quiz.uses,'Quizzes finished')}</div><p class="mut">Used = changed the pathology, device or view, or moved the probe (once per visit). Counting began Dec 23, 2026.</p>` +
     `<div class="sec">Calculators</div><div class="stats">${card(v,'Page views')}${card(us,'Calculators used')}${card(c,'Simulator clicks')}${card(s.leads,'New email signups')}${card(s.leads_total,'Total signups')}</div>` +
     `<div class="sec">By page</div><div class="box"><table><thead><tr><th>Page</th><th class="num">Views</th><th class="num">Used</th><th class="num">Use rate</th><th class="num">Simulator clicks</th><th class="num">Click rate</th></tr></thead><tbody>` +
     (pages.map(p => `<tr><td>${esc(CN[p.page] || p.page || '(none)')}</td><td class="num">${p.views}</td><td class="num">${p.uses}</td><td class="num">${pct(p.uses,p.views)}</td><td class="num">${p.ctas}</td><td class="num">${pct(p.ctas,p.uses)}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">No data yet.</td></tr>') +
